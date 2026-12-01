@@ -23,6 +23,7 @@ export class MatriculasController {
   constructor(private readonly matriculasService: MatriculasService) {}
 
   @UseGuards(RolesGuard)
+  @Roles('ADMIN')
   @Get()
   findAll() {
     return this.matriculasService.findAll();

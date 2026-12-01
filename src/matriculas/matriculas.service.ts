@@ -15,13 +15,13 @@ export class MatriculasService {
 
   findMine(userId: number) {
     return this.prisma.matricula.findMany({
-      where: { id: userId },
+      where: { userId },
       include: { curso: true },
     });
   }
 
   async findOne(id: number) {
-    const matricula = await this.prisma.matricula.findUniqe({
+    const matricula = await this.prisma.matricula.findUnique({
       where: { id },
       include: { curso: true },
     });
@@ -42,18 +42,39 @@ export class MatriculasService {
   }
 
   async update(id: number, updateMatriculaDto: UpdateMatriculaDto) {
-    const matricula = await this.findOne(id);
-
-    if (updateMatriculaDto.estado === 'APROBADA') {
-      await this.prisma.curso.update({
-        where: { id: matricula.cursoId },
-        data: { cupos: { decrement: 1 } },
+    return this.prisma.$transaction(async (prisma) => {
+      const matricula = await prisma.matricula.findUnique({
+        where: { id },
       });
-    }
+      if (!matricula) {
+        throw new NotFoundException('Matrícula no encontrada');
+      }
 
-    return this.prisma.matricula.update({
-      where: { id },
-      data: { estado: updateMatriculaDto.estado },
+      if (
+        matricula.estado === 'PENDIENTE' &&
+        updateMatriculaDto.estado === 'APROBADA'
+      ) {
+        const curso = await prisma.curso.findUnique({
+          where: { id: matricula.cursoId },
+          select: { cupos: true },
+        });
+        if (!curso) {
+          throw new NotFoundException('Curso no encontrado');
+        }
+        if (curso.cupos <= 0) {
+          throw new NotFoundException('El curso no tiene cupos disponibles');
+        }
+
+        await prisma.curso.update({
+          where: { id: matricula.cursoId },
+          data: { cupos: { decrement: 1 } },
+        });
+      }
+
+      return prisma.matricula.update({
+        where: { id },
+        data: { estado: updateMatriculaDto.estado },
+      });
     });
   }
 }
